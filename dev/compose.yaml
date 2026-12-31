@@ -1,0 +1,61 @@
+# Two throw-away shops to test the module in. Started by dev/magento, which sets the variables.
+services:
+  php:
+    image: cms-ie-php:${PHP_VERSION:-8.5}
+    build:
+      context: php
+      args:
+        PHP_VERSION: ${PHP_VERSION:-8.5}
+    init: true
+    cpus: 3
+    volumes:
+      - ..:/module:ro
+      # what a shop would get from Composer, without tests and tools
+      - ../composer.json:/module-copy/composer.json:ro
+      - ../registration.php:/module-copy/registration.php:ro
+      - ../Console:/module-copy/Console:ro
+      - ../etc:/module-copy/etc:ro
+      - ../Model:/module-copy/Model:ro
+      - magento:/magento
+      - composer-cache:/composer-cache
+    depends_on:
+      db:
+        condition: service_healthy
+      search:
+        condition: service_healthy
+
+  db:
+    image: mariadb:${MARIADB_VERSION:-12.3}
+    command: [--innodb-buffer-pool-size=256M, --innodb-flush-log-at-trx-commit=0, --skip-log-bin, --log-bin-trust-function-creators=1]
+    cpus: 2
+    environment:
+      MARIADB_ALLOW_EMPTY_ROOT_PASSWORD: 'yes'
+      MARIADB_DATABASE: source
+    volumes:
+      - database:/var/lib/mysql
+    healthcheck:
+      test: [CMD, healthcheck.sh, --connect, --innodb_initialized]
+      interval: 5s
+      retries: 60
+
+  # Magento cannot be installed without it
+  search:
+    image: opensearchproject/opensearch:${OPENSEARCH_VERSION:-3}
+    cpus: 2
+    environment:
+      discovery.type: single-node
+      DISABLE_SECURITY_PLUGIN: 'true'
+      DISABLE_INSTALL_DEMO_CONFIG: 'true'
+      DISABLE_PERFORMANCE_ANALYZER_AGENT_CLI: 'true'
+      OPENSEARCH_JAVA_OPTS: -Xms512m -Xmx512m
+      cluster.routing.allocation.disk.threshold_enabled: 'false'
+    healthcheck:
+      test: [CMD-SHELL, 'curl -sf http://localhost:9200/_cluster/health']
+      interval: 5s
+      retries: 60
+
+volumes:
+  magento:
+  database:
+  composer-cache:
+    name: cms-ie-composer-cache

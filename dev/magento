@@ -1,0 +1,121 @@
+#!/usr/bin/env bash
+# Starts two throw-away Magento Open Source shops in Docker and runs the module's tests against them:
+# "source" exports, "target" imports. They have separate databases and files.
+# All packages come from the public Mage-OS mirror, so no Magento keys are needed.
+set -euo pipefail
+
+mirror=https://mirror.mage-os.org/
+package=template-provider/magento2-module-cms-import-export
+here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
+
+usage() {
+    cat >&2 <<'USAGE'
+Usage: dev/magento <command> [target] [arguments]
+
+Targets:  2.4.9 (default, PHP 8.5), 2.4.9-php8.4, 2.4.8, 2.4.7
+
+Commands:
+  up        start the environment, install Magento and the module, twice
+  test      run the tests against both shops (further arguments go to PHPUnit)
+  compile   run setup:di:compile in the source; the target keeps creating classes on demand
+  run       run a command in the PHP container, for example: run 2.4.9 source/bin/magento cache:flush
+  stop      stop the containers and keep the data
+  all       up, compile, test and stop for every target, one after the other
+  destroy   remove the containers and the data of this target
+
+The shops use the module from this directory. After a failed "up", or when a shop still uses classes generated
+from older code, start again with "destroy" and "up".
+USAGE
+    exit 64
+}
+
+command=${1:-}
+
+if [ "$command" = all ]; then
+    for target in 2.4.9 2.4.9-php8.4 2.4.8 2.4.7; do
+        for step in up compile test stop; do
+            echo "== $target: $step"
+            "$0" "$step" "$target"
+        done
+    done
+    exit
+fi
+
+target=${2:-2.4.9}
+shift $(($# > 1 ? 2 : $#))
+
+case "$target" in
+    2.4.9)        magento=2.4.9     PHP_VERSION=8.5 MARIADB_VERSION=12.3  OPENSEARCH_VERSION=3 ;;
+    2.4.9-php8.4) magento=2.4.9     PHP_VERSION=8.4 MARIADB_VERSION=12.3  OPENSEARCH_VERSION=3 ;;
+    2.4.8)        magento=2.4.8-p5  PHP_VERSION=8.4 MARIADB_VERSION=11.8  OPENSEARCH_VERSION=3 ;;
+    2.4.7)        magento=2.4.7-p10 PHP_VERSION=8.3 MARIADB_VERSION=10.11 OPENSEARCH_VERSION=2.19.4 ;;
+    *) usage ;;
+esac
+export PHP_VERSION MARIADB_VERSION OPENSEARCH_VERSION
+export COMPOSE_PROJECT_NAME=cms-ie-shops-${target//./}
+
+compose() { docker compose --file "$here/compose.yaml" "$@"; }
+in_php() { compose exec -T php "$@"; }
+in_source() { compose exec -T --workdir /magento/source php "$@"; }
+in_target() { compose exec -T --workdir /magento/target php "$@"; }
+
+install_code() {
+    in_php test -f .code-installed && return
+    in_php composer create-project --no-interaction --no-install --repository-url="$mirror" \
+        "magento/project-community-edition=$magento" source
+    in_source composer config --unset repositories
+    in_source composer config repositories.module \
+        "{\"type\":\"path\",\"url\":\"/module-copy\",\"options\":{\"symlink\":true,\"versions\":{\"$package\":\"3.0.0\"}}}"
+    in_source composer config repositories.magento composer "$mirror"
+    in_source composer config allow-plugins true
+    # Old Magento releases need packages with known advisories. These shops are not reachable from outside.
+    in_source composer config policy.advisories.block false || in_source composer config audit.block-insecure false
+    in_source composer require --no-interaction --no-progress --update-no-dev "$package:3.0.0"
+    in_php touch .code-installed
+}
+
+install_shops() {
+    in_php test -f .shops-installed && return
+    in_source bin/magento setup:install --no-interaction --cleanup-database \
+        --base-url=http://localhost:8080/ --backend-frontname=backend --use-rewrites=1 \
+        --db-host=db --db-name=source --db-user=root --db-password= \
+        --search-engine=opensearch --opensearch-host=search --opensearch-port=9200 \
+        --admin-user=admin --admin-password=Password-123 --admin-email=admin@example.com \
+        --admin-firstname=Ada --admin-lastname=Admin --currency=USD --language=en_US --timezone=UTC
+    in_source bin/magento deploy:mode:set developer
+    # The target is a copy of the fresh shop with a database of its own.
+    in_php sh -c 'cp -a source target && sed -i "s/'"'dbname' => 'source'"'/'"'dbname' => 'target'"'/" target/app/etc/env.php'
+    compose exec -T db sh -c 'mariadb -e "CREATE DATABASE target" &&
+        mariadb-dump source | mariadb target'
+    in_source php /module/dev/shop.php prepare de fr
+    in_target php /module/dev/shop.php prepare fr extra de
+    in_php touch .shops-installed
+}
+
+start_web_server() {
+    compose exec -T --detach --workdir /magento/target php sh -c \
+        'exec php -S 0.0.0.0:8080 -t pub phpserver/router.php > var/log/web-server.log 2>&1'
+    in_php curl --silent --show-error --output /dev/null --retry 30 --retry-delay 1 --retry-connrefused \
+        --max-time 600 http://localhost:8080/
+}
+
+case "$command" in
+    up)
+        compose up --detach --build --wait
+        install_code
+        install_shops
+        start_web_server
+        ;;
+    test)
+        in_source bin/magento cache:flush
+        in_target bin/magento cache:flush
+        in_php php /module/vendor/bin/phpunit --configuration /module/phpunit.shop.xml.dist "$@"
+        ;;
+    compile)
+        in_source bin/magento setup:di:compile
+        ;;
+    run) in_php "$@" ;;
+    stop) compose stop ;;
+    destroy) compose down --volumes ;;
+    *) usage ;;
+esac

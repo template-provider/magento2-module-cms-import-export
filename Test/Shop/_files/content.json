@@ -1,0 +1,100 @@
+{
+  "pages": [
+    {
+      "identifier": "summer-catalog",
+      "stores": [
+        "de",
+        "fr"
+      ],
+      "title": "Sommerkatalog – Grüße 日本語",
+      "page_layout": "1column",
+      "meta_title": "Sommer im Katalog",
+      "meta_keywords": "sommer, katalog",
+      "meta_description": "Alles für den Sommer",
+      "content_heading": "Sommer & Sonne \"2026\"",
+      "content": "<p><img src=\"{{media url=\"wysiwyg/ie/beach.png\"}}\" alt=\"Strand\"></p>\n<p>Grüße, 日本語,, \\backslash, {{store url=\"contact\"}} </p>\n<div style=\"background:url({{media url=&quot;wysiwyg/ie/cloud.png&quot;}})\">{{block id=\"footer-links\"}}</div>",
+      "sort_order": 5,
+      "layout_update_xml": null,
+      "custom_theme": null,
+      "custom_root_template": "2columns-left",
+      "custom_layout_update_xml": null,
+      "custom_theme_from": "2026-06-01",
+      "custom_theme_to": "2026-08-31",
+      "is_active": 1
+    },
+    {
+      "identifier": "summer-catalog",
+      "stores": [
+        "default"
+      ],
+      "title": "Summer catalog",
+      "page_layout": "1column",
+      "content_heading": "Summer",
+      "content": "<p>Summer for the default store view</p>",
+      "sort_order": 0,
+      "is_active": 1
+    },
+    {
+      "identifier": "about/company",
+      "stores": [
+        "admin"
+      ],
+      "title": "About us",
+      "page_layout": "2columns-right",
+      "content_heading": "",
+      "content": "<p>We invent content. {{widget type=\"Magento\\Cms\\Block\\Widget\\Block\" template=\"widget/static_block/default.phtml\" block_id=\"footer-links\"}}</p>",
+      "sort_order": 1,
+      "is_active": 1
+    },
+    {
+      "identifier": "draft-page",
+      "stores": [
+        "fr"
+      ],
+      "title": "Draft",
+      "page_layout": "empty",
+      "content": "<p>Not visible yet</p>",
+      "sort_order": 0,
+      "is_active": 0
+    }
+  ],
+  "blocks": [
+    {
+      "identifier": "footer-links",
+      "stores": [
+        "admin"
+      ],
+      "title": "Footer links",
+      "content": "<ul><li><a href=\"{{store url=\"\"}}\">Start</a></li></ul>",
+      "is_active": 1
+    },
+    {
+      "identifier": "teaser",
+      "stores": [
+        "de"
+      ],
+      "title": "Teaser für Deutschland",
+      "content": "<img src=\"{{media url=\"wysiwyg/ie/teaser.jpg\"}}\"><img src=\"{{media url=\"wysiwyg/ie/teaser.jpg\"}}\">",
+      "is_active": 1
+    },
+    {
+      "identifier": "teaser",
+      "stores": [
+        "fr",
+        "default"
+      ],
+      "title": "Teaser élégant",
+      "content": "<p>Déjà vu</p>",
+      "is_active": 0
+    },
+    {
+      "identifier": "page-builder",
+      "stores": [
+        "de"
+      ],
+      "title": "Page Builder",
+      "content": "<div data-content-type=\"row\" data-background-images=\"{\\&quot;desktop_image\\&quot;:\\&quot;{{media url=wysiwyg/ie/row.webp}}\\&quot;}\"></div><img src=\"{{media url='wysiwyg/ie/single.gif'}}\">",
+      "is_active": 1
+    }
+  ]
+}
