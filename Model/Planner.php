@@ -22,6 +22,7 @@ class Planner
         private readonly CmsStorage $cmsStorage,
         private readonly StoreViews $storeViews,
         private readonly Themes $themes,
+        private readonly Matcher $matcher,
     ) {
     }
 
@@ -34,88 +35,122 @@ class Planner
      */
     public function plan(array $entries, ImportMode $mode): array
     {
-        $existing = $this->cmsStorage->find($entries);
+        $existing = [];
+        $groups = [];
         $planned = [];
 
-        foreach ($entries as $entry) {
-            $plan = $this->planEntry($entry, $existing, $planned, $entries, $mode);
-            $planned[] = $plan;
+        foreach ($this->cmsStorage->find($entries) as $entry) {
+            $existing[$this->key($entry->type, $entry->identifier)][] = $entry;
+        }
 
-            // from now on it only belongs to these store views, so another entry for the others gets created
-            $existing = array_map(
-                static fn (ExistingEntry $other): ExistingEntry => Action::Update === $plan->action
-                    && $other->id === $plan->id
-                    && $other->type === $entry->type
-                        ? new ExistingEntry($other->type, $other->id, $other->identifier, $plan->storeIds)
-                        : $other,
-                $existing,
-            );
+        foreach ($entries as $number => $entry) {
+            $groups[$this->key($entry->type, $entry->identifier)][$number] = $entry;
+        }
+
+        foreach ($groups as $key => $group) {
+            $planned += $this->planGroup($group, $existing[$key] ?? [], $mode);
+        }
+
+        ksort($planned);
+
+        return array_values($planned);
+    }
+
+    /**
+     * The database compares identifiers without regard to case.
+     */
+    private function key(EntryType $type, string $identifier): string
+    {
+        return implode(':', [$type->value, mb_strtolower($identifier)]);
+    }
+
+    /**
+     * @param array<int, Entry> $entries of the same type with the same identifier
+     * @param list<ExistingEntry> $existing the same
+     *
+     * @return array<int, PlannedEntry>
+     *
+     * @throws ImportExportException
+     */
+    private function planGroup(array $entries, array $existing, ImportMode $mode): array
+    {
+        $planned = [];
+        $wanted = [];
+        $used = [];
+
+        foreach ($entries as $number => $entry) {
+            $storeIds = $this->storeViews->ids($entry->stores);
+
+            if ([] === $storeIds) {
+                $planned[$number] = $this->omit($entry, 'it belongs to no store view of this shop');
+            } elseif ([] !== array_intersect($storeIds, $used)) {
+                $planned[$number] = $this->omit(
+                    $entry,
+                    'the archive contains it more than once for the same store view',
+                );
+            } elseif (ImportMode::Skip === $mode && 0 !== $this->countSharing($storeIds, $existing)) {
+                $planned[$number] = new PlannedEntry($entry, Action::Skip, $storeIds, [], null, [], false);
+                array_push($used, ...$storeIds);
+            } else {
+                $wanted[$number] = $storeIds;
+                array_push($used, ...$storeIds);
+            }
+        }
+
+        $matches = $this->matcher->match($wanted, $existing) ?? $this->refuse($entries, $wanted, $existing);
+
+        foreach ($wanted as $number => $storeIds) {
+            $planned[$number] = $this->save($entries[$number], $storeIds, $matches[$number] ?? null, $used);
         }
 
         return $planned;
     }
 
     /**
+     * @param list<int> $storeIds
      * @param list<ExistingEntry> $existing
-     * @param list<PlannedEntry> $planned
-     * @param list<Entry> $entries
+     */
+    private function countSharing(array $storeIds, array $existing): int
+    {
+        return \count(array_filter(
+            $existing,
+            static fn (ExistingEntry $other): bool => [] !== array_intersect($storeIds, $other->storeIds),
+        ));
+    }
+
+    /**
+     * @param array<int, Entry> $entries
+     * @param array<int, list<int>> $wanted
+     * @param list<ExistingEntry> $existing
      *
      * @throws ImportExportException
      */
-    private function planEntry(
-        Entry $entry,
-        array $existing,
-        array $planned,
-        array $entries,
-        ImportMode $mode,
-    ): PlannedEntry {
-        $storeIds = $this->storeViews->ids($entry->stores);
+    private function refuse(array $entries, array $wanted, array $existing): never
+    {
+        $counts = array_map(fn (array $storeIds): int => $this->countSharing($storeIds, $existing), $wanted);
+        arsort($counts);
+        $number = (int) array_key_first($counts);
 
-        if ([] === $storeIds) {
-            return $this->omit($entry, 'it belongs to no store view of this shop');
-        }
-
-        foreach ($planned as $other) {
-            if ($entry->isSameContent($other->entry) && [] !== array_intersect($storeIds, $other->storeIds)) {
-                return $this->omit($entry, 'the archive contains it more than once for the same store view');
-            }
-        }
-
-        $matches = array_values(array_filter(
-            $existing,
-            static fn (ExistingEntry $other): bool => $entry->type === $other->type
-                && $entry->hasIdentifier($other->identifier)
-                && [] !== array_intersect($storeIds, $other->storeIds),
+        throw new ImportExportException(\sprintf(
+            '%s would replace %d different ones in this shop. Assign one of them to all these store views first, '
+            . 'and delete the others.',
+            $entries[$number]->name(),
+            $counts[$number],
         ));
-
-        if ([] !== $matches && ImportMode::Skip === $mode) {
-            return new PlannedEntry($entry, Action::Skip, $storeIds, [], null, []);
-        }
-
-        if (\count($matches) > 1) {
-            throw new ImportExportException(\sprintf(
-                '%s would replace %d different ones in this shop. Assign one of them to all these store views first, '
-                . 'and delete the others.',
-                $entry->name(),
-                \count($matches),
-            ));
-        }
-
-        return $this->save($entry, $storeIds, $matches[0] ?? null, $entries);
     }
 
     private function omit(Entry $entry, string $reason): PlannedEntry
     {
         return new PlannedEntry($entry, Action::Omit, [], [], null, [
             \sprintf('%s is left out, because %s.', $entry->name(), $reason),
-        ]);
+        ], false);
     }
 
     /**
      * @param list<int> $storeIds
-     * @param list<Entry> $entries
+     * @param list<int> $used store views that belong to one of the entries with this identifier
      */
-    private function save(Entry $entry, array $storeIds, ?ExistingEntry $match, array $entries): PlannedEntry
+    private function save(Entry $entry, array $storeIds, ?ExistingEntry $match, array $used): PlannedEntry
     {
         $fields = $entry->fields;
         $oldThemeId = (int) ($fields['custom_theme'] ?? 0);
@@ -132,10 +167,11 @@ class Planner
             $match?->id,
             [
                 ...$this->missingStoreViews($entry),
-                ...$this->lostStoreViews($entry, $match, $entries),
+                ...$this->lostStoreViews($entry, $match, $used),
                 ...$this->references($entry),
                 ...$this->themeWarnings($entry, $oldThemeId, $fields['custom_theme'] ?? null),
             ],
+            [] !== array_intersect(array_diff($match->storeIds ?? [], $storeIds), $used),
         );
     }
 
@@ -152,16 +188,13 @@ class Planner
     }
 
     /**
-     * @param list<Entry> $entries
+     * @param list<int> $used
      *
      * @return list<string>
      */
-    private function lostStoreViews(Entry $entry, ?ExistingEntry $match, array $entries): array
+    private function lostStoreViews(Entry $entry, ?ExistingEntry $match, array $used): array
     {
-        $lost = array_diff($match->storeIds ?? [], ...array_map(
-            fn (Entry $other): array => $entry->isSameContent($other) ? $this->storeViews->ids($other->stores) : [],
-            $entries,
-        ));
+        $lost = array_diff($match->storeIds ?? [], $used);
 
         return [] === $lost ? [] : [\sprintf(
             '%s disappears from store views it has here but not in the archive: %s.',

@@ -18,6 +18,7 @@ use TemplateProvider\CmsImportExport\Model\ImportExportException;
 use TemplateProvider\CmsImportExport\Model\ImportMode;
 use TemplateProvider\CmsImportExport\Model\Magento\CmsStorage;
 use TemplateProvider\CmsImportExport\Model\Magento\Themes;
+use TemplateProvider\CmsImportExport\Model\Matcher;
 use TemplateProvider\CmsImportExport\Model\PlannedEntry;
 use TemplateProvider\CmsImportExport\Model\Planner;
 use TemplateProvider\CmsImportExport\Model\StoreViews;
@@ -31,6 +32,7 @@ use TemplateProvider\CmsImportExport\Model\StoreViews;
 #[CoversClass(PlannedEntry::class)]
 #[CoversClass(Entry::class)]
 #[CoversClass(ExistingEntry::class)]
+#[CoversClass(Matcher::class)]
 #[UsesClass(StoreViews::class)]
 #[UsesClass(EntryType::class)]
 final class PlannerTest extends TestCase
@@ -107,6 +109,45 @@ final class PlannerTest extends TestCase
             [new Entry(EntryType::Page, 'links', [], ['de'], null), self::block(['fr'])],
             [new ExistingEntry(EntryType::Page, 7, 'links', [2, 3]), self::existing(7, [2, 3])], $update,
             [['update', [2], 7], ['update', [3], 7]],
+        ];
+
+        yield 'splits one in the other order' => [
+            [self::block(['fr']), self::block(['de'])], [self::existing(7, [2, 3])], $update,
+            [['create', [3], null], ['update', [2], 7]],
+        ];
+
+        foreach ([[self::existing(7, [2, 3]), self::existing(8, [1])], [self::existing(8, [1]), self::existing(7, [2, 3])]] as $number => $existing) {
+            yield 'a store view moves to the other one ' . $number => [
+                [self::block(['de']), self::block(['fr', 'default'])], $existing, $update, [['update', [2], 7], ['update', [1, 3], 8]],
+            ];
+
+            yield 'a store view moves to the other one, in the other order ' . $number => [
+                [self::block(['fr', 'default']), self::block(['de'])], $existing, $update, [['update', [1, 3], 8], ['update', [2], 7]],
+            ];
+        }
+
+        foreach ([[self::existing(7, [0, 1]), self::existing(8, [2, 3])], [self::existing(8, [2, 3]), self::existing(7, [0, 1])]] as $number => $existing) {
+            yield 'both get new store views ' . $number => [
+                [self::block(['default', 'fr']), self::block(['admin', 'de'])], $existing, $update, [['update', [1, 3], 8], ['update', [0, 2], 7]],
+            ];
+        }
+
+        yield 'twice in the archive and exists' => [
+            [self::block(['de']), self::block(['de'])], [self::existing(7, [2])], $skip, [['skip', [2], null], ['leave out', [], null]],
+        ];
+
+        yield 'prefers the one with more common store views' => [
+            [self::block(['admin']), self::block(['de', 'fr'])], [self::existing(7, [0, 2, 3])], $update,
+            [['create', [0], null], ['update', [2, 3], 7]],
+        ];
+
+        yield 'one has to leave its best match to another' => [
+            [self::block(['admin', 'default', 'fr']), self::block(['de'])], [self::existing(7, [0, 1, 2]), self::existing(8, [3])], $update,
+            [['update', [0, 1, 3], 8], ['update', [2], 7]],
+        ];
+
+        yield 'skips one, creates the other' => [
+            [self::block(['de']), self::block(['fr'])], [self::existing(7, [2])], $skip, [['skip', [2], null], ['create', [3], null]],
         ];
 
         yield 'left out, then the next one' => [
@@ -215,6 +256,33 @@ final class PlannerTest extends TestCase
         yield 'old archive, unknown' => ['3', null, null, 'this shop does not have its theme 3.'];
     }
 
+    public function test_store_views_are_given_away_only_if_another_entry_gets_them(): void
+    {
+        $gives = static fn (PlannedEntry $entry): bool => $entry->givesAway;
+        $existing = [self::existing(7, [2, 3])];
+
+        self::assertSame([true, false], array_map($gives, $this->plan([self::block(['de']), self::block(['fr'])], $existing)));
+        self::assertSame([false, false], array_map($gives, $this->plan([self::block(['de']), self::block(['default'])], $existing)));
+        self::assertSame([false], array_map($gives, $this->plan([self::block(['de', 'fr'])], $existing)));
+        self::assertSame(
+            [false, false],
+            array_map($gives, $this->plan([self::block(['de']), self::block(['nowhere'])], $existing, ImportMode::Skip)),
+        );
+    }
+
+    public function test_refuses_if_one_too_many_exists(): void
+    {
+        $this->expectExceptionObject(new ImportExportException(
+            'Block "links" (de, fr) would replace 2 different ones in this shop. '
+            . 'Assign one of them to all these store views first, and delete the others.',
+        ));
+
+        $this->plan(
+            [self::block(['default']), self::block(['de', 'fr'])],
+            [self::existing(6, [1]), self::existing(7, [2]), self::existing(8, [3])],
+        );
+    }
+
     public function test_refuses_to_replace_several_at_once(): void
     {
         $this->expectExceptionObject(new ImportExportException(
@@ -255,7 +323,7 @@ final class PlannerTest extends TestCase
         $repository = self::createStub(StoreRepositoryInterface::class);
         $repository->method('getList')->willReturn($stores);
 
-        return (new Planner($storage, new StoreViews($repository), $themes))->plan($entries, $mode);
+        return (new Planner($storage, new StoreViews($repository), $themes, new Matcher()))->plan($entries, $mode);
     }
 
     /**

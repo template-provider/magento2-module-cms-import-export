@@ -31,22 +31,6 @@ readonly class Entry
         return \sprintf('%s "%s" (%s)', $this->type->label(), $this->identifier, implode(', ', $this->stores));
     }
 
-    /**
-     * The database compares identifiers without regard to case.
-     */
-    public function hasIdentifier(string $identifier): bool
-    {
-        return mb_strtolower($identifier) === mb_strtolower($this->identifier);
-    }
-
-    /**
-     * The same page or block, maybe for other store views.
-     */
-    public function isSameContent(self $other): bool
-    {
-        return $this->type === $other->type && $this->hasIdentifier($other->identifier);
-    }
-
     public function content(): string
     {
         return (string) ($this->fields['content'] ?? '');

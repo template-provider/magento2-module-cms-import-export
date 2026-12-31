@@ -105,7 +105,7 @@ final class ExporterTest extends TestCase
             $storeViews,
             $themes,
             new MediaReferences(),
-            new MediaPath(['png' => 'png']),
+            new MediaPath(['png' => 'png'], []),
             $media,
             new ArchiveFormat(new MediaReferences()),
             $writer,

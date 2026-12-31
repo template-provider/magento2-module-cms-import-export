@@ -17,6 +17,7 @@ use Magento\Cms\Model\ResourceModel\Page\CollectionFactory as PageCollectionFact
 use Magento\Framework\App\CacheInterface;
 use Magento\Framework\App\ResourceConnection;
 use Magento\Framework\Event\ManagerInterface;
+use Magento\Framework\Model\Context;
 use TemplateProvider\CmsImportExport\Model\Entry;
 use TemplateProvider\CmsImportExport\Model\EntryType;
 use TemplateProvider\CmsImportExport\Model\ExistingEntry;
@@ -40,6 +41,7 @@ class CmsStorage
         private readonly ResourceConnection $resourceConnection,
         private readonly CacheInterface $cache,
         private readonly ManagerInterface $eventManager,
+        private readonly Context $dryRunContext,
     ) {
     }
 
@@ -90,6 +92,25 @@ class CmsStorage
     }
 
     /**
+     * Saves everything and takes it back, so that Magento checks all of it.
+     *
+     * @param list<PlannedEntry> $entries
+     *
+     * @throws Throwable what the import would fail with
+     */
+    public function tryOut(array $entries): void
+    {
+        $connection = $this->resourceConnection->getConnection();
+        $connection->beginTransaction();
+
+        try {
+            $this->saveEntries($entries, ['context' => $this->dryRunContext]);
+        } finally {
+            $connection->rollBack();
+        }
+    }
+
+    /**
      * Saves everything or nothing.
      *
      * @param list<PlannedEntry> $entries
@@ -101,15 +122,11 @@ class CmsStorage
      */
     public function save(array $entries, callable $beforeCommit): array
     {
-        $saved = [];
         $connection = $this->resourceConnection->getConnection();
         $connection->beginTransaction();
 
         try {
-            foreach ($entries as $entry) {
-                $saved[] = $this->saveEntry($entry);
-            }
-
+            $saved = $this->saveEntries($entries, []);
             $beforeCommit();
             $connection->commit();
         } catch (Throwable $exception) {
@@ -169,13 +186,37 @@ class CmsStorage
     }
 
     /**
+     * @param list<PlannedEntry> $entries
+     * @param array<string, Context> $arguments for the constructors of the models
+     *
+     * @return list<Block|Page>
+     *
      * @throws ImportExportException
      */
-    private function saveEntry(PlannedEntry $planned): Block|Page
+    private function saveEntries(array $entries, array $arguments): array
     {
+        // Magento refuses a store view as long as another page or block with this identifier still has it
+        foreach ($entries as $entry) {
+            if ($entry->givesAway) {
+                $this->saveEntry($entry, $arguments, true);
+            }
+        }
+
+        return array_map(fn (PlannedEntry $entry): Block|Page => $this->saveEntry($entry, $arguments, false), $entries);
+    }
+
+    /**
+     * @param array<string, Context> $arguments
+     * @param bool $onlyGiveAway change nothing but the store views, and only take away those that do not stay
+     *
+     * @throws ImportExportException
+     */
+    private function saveEntry(PlannedEntry $planned, array $arguments, bool $onlyGiveAway): Block|Page
+    {
+        $storeIds = $planned->storeIds;
         $model = match ($planned->entry->type) {
-            EntryType::Page => $this->pageFactory->create(),
-            EntryType::Block => $this->blockFactory->create(),
+            EntryType::Page => $this->pageFactory->create($arguments),
+            EntryType::Block => $this->blockFactory->create($arguments),
         };
         $resource = match ($planned->entry->type) {
             EntryType::Page => $this->pageResource,
@@ -187,9 +228,14 @@ class CmsStorage
                 $resource->load($model, $planned->id);
             }
 
-            $model->addData($planned->fields);
+            if ($onlyGiveAway) {
+                $storeIds = array_values(array_intersect($this->storeIds($model), $storeIds));
+            } else {
+                $model->addData($planned->fields);
+            }
+
             // Magento saves "stores", but checks "store_id" for conflicts
-            $model->addData(['stores' => $planned->storeIds, 'store_id' => $planned->storeIds]);
+            $model->addData(['stores' => $storeIds, 'store_id' => $storeIds]);
             $resource->save($model);
         } catch (Throwable $exception) {
             throw new ImportExportException(

@@ -25,7 +25,7 @@ class Importer
     }
 
     /**
-     * Imports the archive completely or, if it throws, no page and no block of it.
+     * Imports the archive completely or, if it throws, nothing of it.
      *
      * @param string $path of the archive
      * @param bool $dryRun only say what would happen
@@ -41,8 +41,12 @@ class Importer
             [$media, $warnings] = $this->planMedia($entries, $archive, $mediaMode);
             $archive->checkMedia(array_values($media));
 
-            if (!$dryRun) {
-                array_push($warnings, ...$this->save($entries, $media, $archive));
+            $saved = array_values(array_filter($entries, static fn (PlannedEntry $entry): bool => $entry->isSaved()));
+
+            if ($dryRun) {
+                $this->cmsStorage->tryOut($saved);
+            } else {
+                array_push($warnings, ...$this->save($saved, $media, $archive));
             }
 
             return new ImportResult($entries, array_keys($media), array_merge(
@@ -64,14 +68,23 @@ class Importer
      */
     private function save(array $entries, array $media, OpenArchive $archive): array
     {
-        return $this->cmsStorage->save(
-            array_values(array_filter($entries, static fn (PlannedEntry $entry): bool => $entry->isSaved())),
-            function () use ($media, $archive): void {
+        try {
+            $warnings = $this->cmsStorage->save($entries, function () use ($media, $archive): void {
                 foreach ($media as $path => $reference) {
                     $this->mediaStorage->write($path, $archive->mediaStream($reference));
                 }
-            },
-        );
+            });
+        } catch (Throwable $exception) {
+            $failed = $this->mediaStorage->undo();
+
+            throw [] === $failed ? $exception : new ImportExportException(\sprintf(
+                '%s These media files could not be restored: %s.',
+                $exception->getMessage(),
+                implode(', ', $failed),
+            ), previous: $exception);
+        }
+
+        return array_merge($warnings, $this->mediaStorage->keep());
     }
 
     /**

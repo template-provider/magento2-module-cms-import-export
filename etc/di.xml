@@ -36,6 +36,19 @@
         </arguments>
     </virtualType>
 
+    <!-- A dry run saves everything and takes it back. The caches must not notice. -->
+    <virtualType name="TemplateProvider\CmsImportExport\Model\Magento\DryRunContext" type="Magento\Framework\Model\Context">
+        <arguments>
+            <argument name="cacheManager" xsi:type="object">TemplateProvider\CmsImportExport\Model\Magento\DryRunCache</argument>
+            <argument name="eventDispatcher" xsi:type="object">TemplateProvider\CmsImportExport\Model\Magento\DryRunEvents</argument>
+        </arguments>
+    </virtualType>
+    <type name="TemplateProvider\CmsImportExport\Model\Magento\CmsStorage">
+        <arguments>
+            <argument name="dryRunContext" xsi:type="object">TemplateProvider\CmsImportExport\Model\Magento\DryRunContext</argument>
+        </arguments>
+    </type>
+
     <!-- An archive must not fill memory or disk: 64 MiB of content, 2 GiB of media files when unpacked. -->
     <type name="TemplateProvider\CmsImportExport\Model\Archive\ArchiveReader">
         <arguments>
