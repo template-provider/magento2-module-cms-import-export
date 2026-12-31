@@ -77,6 +77,21 @@ final class ExportTest extends ShopTestCase
         self::assertSame(1, $zip->numFiles);
     }
 
+    public function test_names_a_media_file_that_cannot_be_read(): void
+    {
+        $this->source->write('pub/media/wysiwyg/ie/secret.png', 'x');
+        chmod($this->source->path('pub/media/wysiwyg/ie/secret.png'), 0);
+        $this->source->fill(['blocks' => [[
+            'identifier' => 'links', 'stores' => ['de'], 'title' => 'B', 'content' => '{{media url="wysiwyg/ie/secret.png"}}',
+        ]]]);
+        $outcome = $this->source->export('blocks');
+
+        self::assertSame(1, $outcome->exitCode);
+        self::assertStringContainsString('pub/media/wysiwyg/ie/secret.png cannot be read.', $outcome->errorOutput);
+        self::assertStringNotContainsString('ZipArchive', $outcome->errorOutput);
+        self::assertSame([], $this->source->archives());
+    }
+
     public function test_the_archive_is_private_even_if_the_directory_is_not(): void
     {
         $directory = $this->source->path('var/cms-import-export/export');

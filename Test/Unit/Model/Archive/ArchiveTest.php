@@ -77,11 +77,14 @@ final class ArchiveTest extends TestCase
 
     public function test_reports_a_file_that_cannot_be_added(): void
     {
-        $this->expectException(ImportExportException::class);
+        try {
+            (new ArchiveWriter())->write($this->path, '{}', ['b.png' => __FILE__, 'a.png' => __DIR__ . '/missing.png']);
+            self::fail('The missing file was not noticed.');
+        } catch (ImportExportException $exception) {
+            self::assertSame(__DIR__ . '/missing.png cannot be read.', $exception->getMessage());
+        }
 
-        $this->withoutWarnings(
-            fn () => (new ArchiveWriter())->write($this->path, '{}', ['a.png' => __DIR__ . '/missing', 'b.png' => __FILE__]),
-        );
+        self::assertFileDoesNotExist($this->path);
     }
 
     public function test_refuses_other_files(): void

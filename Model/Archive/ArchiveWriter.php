@@ -21,6 +21,14 @@ class ArchiveWriter
      */
     public function write(string $path, string $content, array $media): void
     {
+        foreach ($media as $file) {
+            // ZipArchive notices it only at the end and does not say which file it is
+            // phpcs:ignore Magento2.Functions.DiscouragedFunction.DiscouragedWithAlternative
+            if (!is_readable($file)) {
+                throw new ImportExportException(\sprintf('%s cannot be read.', $file));
+            }
+        }
+
         $zip = new ZipArchive();
         $complete = true === $zip->open($path, ZipArchive::CREATE | ZipArchive::EXCL)
             && $zip->addFromString(self::CONTENT_FILE, $content);
