@@ -2,14 +2,14 @@
 
 This project follows [Semantic Versioning](https://semver.org/).
 
-## Unreleased (3.0.0)
+## 3.0.0 - 2026-12-31
 
 Read the [notes on the upgrade](README.md#upgrade). Archives of earlier versions can still be imported.
 
 ### Added
 
 - Magento 2.4.7 to 2.4.9 with PHP 8.3 to 8.5.
-- `--dry-run` shows what an import would do.
+- `--dry-run` shows what an import would do, and fails if the import would fail.
 - Warnings about everything that arrives differently in the other shop: missing store views, themes and files, references
   by ID, and store views that lose a page or block.
 - Exports contain the meta title of pages and the path of their custom theme.
@@ -17,7 +17,7 @@ Read the [notes on the upgrade](README.md#upgrade). Archives of earlier versions
 
 ### Changed
 
-- An import is complete or changes no page and no block.
+- An import is complete or changes no page, no block and no media file.
 - `--cms-mode` and `--media-mode` are optional. Unknown values are refused.
 
 ### Fixed
@@ -36,6 +36,8 @@ Read the [notes on the upgrade](README.md#upgrade). Archives of earlier versions
   of an archive is limited. Broken and encrypted archives are refused.
 - An export contains only media files below `pub/media`. Before, only Magento's own check of paths prevented others, and it
   stopped the export.
+- Files in private directories of `pub/media`, like uploads of customers, are neither exported nor imported.
+- Other users of the server cannot read an archive.
 
 ### Removed
 
