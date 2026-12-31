@@ -58,9 +58,9 @@ class Importer
      * @param list<PlannedEntry> $entries
      * @param array<string, string> $media
      *
-     * @throws Throwable
-     *
      * @return list<string> warnings
+     *
+     * @throws Throwable
      */
     private function save(array $entries, array $media, OpenArchive $archive): array
     {

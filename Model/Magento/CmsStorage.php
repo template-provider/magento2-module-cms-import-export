@@ -95,9 +95,9 @@ class CmsStorage
      * @param list<PlannedEntry> $entries
      * @param callable(): void $beforeCommit
      *
-     * @throws Throwable only if nothing has been saved
-     *
      * @return list<string> warnings
+     *
+     * @throws Throwable only if nothing has been saved
      */
     public function save(array $entries, callable $beforeCommit): array
     {
