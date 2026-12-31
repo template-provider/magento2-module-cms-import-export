@@ -1,0 +1,14 @@
+{
+    "$schema": "vendor/infection/infection/resources/schema.json",
+    // Model/Magento only passes calls on to Magento, the tests in Test/Shop cover it
+    "source": {
+        "directories": ["Console", "Model"],
+        "excludes": ["Magento"]
+    },
+    "minMsi": 95,
+    "minCoveredMsi": 95,
+    "tmpDir": "build/infection",
+    "logs": { "text": "build/infection.log" },
+    "timeout": 10,
+    "mutators": { "@default": true }
+}

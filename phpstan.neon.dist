@@ -1,0 +1,46 @@
+parameters:
+    level: max
+    phpVersion:
+        min: 80300
+        max: 80599
+    # Magento's doc comments often promise a value where null is possible
+    treatPhpDocTypesAsCertain: false
+    paths:
+        - Console
+        - Model
+        - Test
+        - registration.php
+    excludePaths:
+        - Test/Shop/_files
+    type_coverage:
+        return: 100
+        param: 100
+        property: 100
+        constant: 100
+    # Magento needs classes it can extend, and commands and exceptions that extend others. Optional values are part of
+    # the data here. The remaining rules stay on.
+    ergebnis:
+        final:
+            enabled: false
+        noExtends:
+            enabled: false
+        noIsset:
+            enabled: false
+        noNamedArgument:
+            enabled: false
+        noNullableReturnTypeDeclaration:
+            enabled: false
+        noParameterWithNullableTypeDeclaration:
+            enabled: false
+        noTernary:
+            enabled: false
+    shipmonkRules:
+        # the tests read JSON, whose types only show at run time
+        forbidCheckedExceptionInCallable:
+            enabled: false
+includes:
+    - phar://phpstan.phar/conf/bleedingEdge.neon
+    - vendor/spaze/phpstan-disallowed-calls/disallowed-dangerous-calls.neon
+    - vendor/spaze/phpstan-disallowed-calls/disallowed-execution-calls.neon
+    - vendor/spaze/phpstan-disallowed-calls/disallowed-insecure-calls.neon
+    - vendor/spaze/phpstan-disallowed-calls/disallowed-loose-calls.neon
