@@ -42,7 +42,7 @@ class Importer
             $archive->checkMedia(array_values($media));
 
             if (!$dryRun) {
-                $this->save($entries, $media, $archive);
+                array_push($warnings, ...$this->save($entries, $media, $archive));
             }
 
             return new ImportResult($entries, array_keys($media), array_merge(
@@ -59,10 +59,12 @@ class Importer
      * @param array<string, string> $media
      *
      * @throws Throwable
+     *
+     * @return list<string> warnings
      */
-    private function save(array $entries, array $media, OpenArchive $archive): void
+    private function save(array $entries, array $media, OpenArchive $archive): array
     {
-        $this->cmsStorage->save(
+        return $this->cmsStorage->save(
             array_values(array_filter($entries, static fn (PlannedEntry $entry): bool => $entry->isSaved())),
             function () use ($media, $archive): void {
                 foreach ($media as $path => $reference) {

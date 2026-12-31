@@ -95,9 +95,11 @@ class CmsStorage
      * @param list<PlannedEntry> $entries
      * @param callable(): void $beforeCommit
      *
-     * @throws Throwable
+     * @throws Throwable only if nothing has been saved
+     *
+     * @return list<string> warnings
      */
-    public function save(array $entries, callable $beforeCommit): void
+    public function save(array $entries, callable $beforeCommit): array
     {
         $saved = [];
         $connection = $this->resourceConnection->getConnection();
@@ -116,11 +118,17 @@ class CmsStorage
             throw $exception;
         }
 
-        // Magento cleans the caches while saving, so a visitor may have filled them again before the commit
-        foreach ($saved as $model) {
-            $this->cache->clean($model->getIdentities());
-            $this->eventManager->dispatch('clean_cache_by_tags', ['object' => $model]);
+        try {
+            // Magento cleans the caches while saving, so a visitor may have filled them again before the commit
+            foreach ($saved as $model) {
+                $this->cache->clean($model->getIdentities());
+                $this->eventManager->dispatch('clean_cache_by_tags', ['object' => $model]);
+            }
+        } catch (Throwable $exception) {
+            return ['Everything is saved, but please run bin/magento cache:flush: ' . $exception->getMessage()];
         }
+
+        return [];
     }
 
     /**

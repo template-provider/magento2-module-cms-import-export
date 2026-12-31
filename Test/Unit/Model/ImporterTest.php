@@ -53,6 +53,7 @@ final class ImporterTest extends TestCase
         self::assertSame([
             'Block "one" (de): gone.png is neither in the archive nor in this shop.',
             'Block "one" (de): ../x.png is not a media file that may be imported.',
+            'cache',
             'warning of one',
             'warning of four',
         ], $result->warnings);
@@ -64,7 +65,7 @@ final class ImporterTest extends TestCase
         $result = $this->import($this->entries(), ImportMode::Skip);
 
         self::assertSame(['new.png'], $result->media);
-        self::assertCount(4, $result->warnings);
+        self::assertCount(5, $result->warnings);
     }
 
     public function test_leaves_media_alone(): void
@@ -73,18 +74,18 @@ final class ImporterTest extends TestCase
 
         self::assertSame(['create one', 'update two'], $this->written);
         self::assertSame([], $result->media);
-        self::assertSame(['warning of one', 'warning of four'], $result->warnings);
+        self::assertSame(['cache', 'warning of one', 'warning of four'], $result->warnings);
     }
 
     public function test_a_dry_run_reports_the_same_but_writes_nothing(): void
     {
         $expected = $this->import($this->entries());
         $this->written = [];
+        $result = $this->import($this->entries(), dryRun: true);
 
-        self::assertSame(
-            var_export($expected, true),
-            var_export($this->import($this->entries(), dryRun: true), true),
-        );
+        self::assertSame(var_export($expected->entries, true), var_export($result->entries, true));
+        self::assertSame($expected->media, $result->media);
+        self::assertSame(array_values(array_diff($expected->warnings, ['cache'])), $result->warnings);
         self::assertSame([], $this->written);
     }
 
@@ -148,7 +149,7 @@ final class ImporterTest extends TestCase
     private function cmsStorage(): CmsStorage
     {
         $storage = self::createStub(CmsStorage::class);
-        $storage->method('save')->willReturnCallback(function (array $entries, callable $beforeCommit): void {
+        $storage->method('save')->willReturnCallback(function (array $entries, callable $beforeCommit): array {
             foreach ($entries as $entry) {
                 if (!$entry instanceof PlannedEntry) {
                     throw new RuntimeException('Not planned');
@@ -158,6 +159,8 @@ final class ImporterTest extends TestCase
             }
 
             $beforeCommit();
+
+            return ['cache'];
         });
 
         return $storage;

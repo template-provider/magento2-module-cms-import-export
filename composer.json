@@ -96,7 +96,7 @@
         "coverage": [
             "@putenv XDEBUG_MODE=coverage",
             "phpunit --coverage-clover=build/clover.xml",
-            "coverage-check build/clover.xml 95"
+            "coverage-check build/clover.xml 97"
         ],
         "fix": [
             "@composer normalize",

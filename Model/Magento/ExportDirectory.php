@@ -7,7 +7,6 @@ namespace TemplateProvider\CmsImportExport\Model\Magento;
 use Magento\Framework\App\Filesystem\DirectoryList;
 use Magento\Framework\Exception\FileSystemException;
 use Magento\Framework\Filesystem;
-use Magento\Framework\Filesystem\DriverInterface;
 use Magento\Framework\Stdlib\DateTime\DateTime;
 
 /**
@@ -33,7 +32,7 @@ class ExportDirectory
         if (!$directory->isExist(self::PATH)) {
             $directory->create(self::PATH);
             // archives contain content that is not published yet
-            $directory->changePermissions(self::PATH, DriverInterface::WRITEABLE_DIRECTORY_MODE);
+            $directory->changePermissions(self::PATH, 0o770);
         }
 
         $name = 'cms_' . $this->dateTime->date('Ymd_His');
