@@ -55,5 +55,4 @@ composer qa             # everything on every supported version; more than an ho
 
 ## Commits
 
-Conventional Commits, English, the reason in the body. No trace of an AI session: no `Co-Authored-By`, no session link, no
-"Generated with". Changes that users notice go into the [changelog](CHANGELOG.md).
+Conventional Commits, English, the reason in the body. Changes that users notice go into the [changelog](CHANGELOG.md).
