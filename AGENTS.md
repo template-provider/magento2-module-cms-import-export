@@ -35,6 +35,7 @@ composer qa             # everything on every supported version; more than an ho
 | `Console/Command` | the commands: options, messages and exit codes; no decisions |
 | `Model/Exporter.php`, `Model/Importer.php` | the two procedures, step by step |
 | `Model/Planner.php` | decides what happens with every page and block, before anything is written |
+| `Model/Matcher.php` | which existing page or block belongs to which one in the archive, if store views are grouped differently |
 | `Model/MediaPath.php` | the one place that decides which files may be read and written |
 | `Model/Archive` | the ZIP file and the format of `cms.json` |
 | `Model/Magento` | everything that reads or writes the database and the disk |

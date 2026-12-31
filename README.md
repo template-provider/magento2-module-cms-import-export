@@ -47,20 +47,25 @@ bin/magento template-provider:import:cms-data --file-name=cms_20260131_120000.zi
 | `-v` | | list every page, block and file |
 
 The exit code is 0 after success, 1 if the import failed and 2 for wrong options. Warnings and errors go to the standard
-error output. A warning does not change the exit code.
+error output; `-q` only hides the warnings. A warning does not change the exit code, also not if content was left out.
 
 ### What exactly happens
 
-- **All or nothing.** If one page or block cannot be saved, no page and no block is imported. Media files written before
-  the error stay.
+- **All or nothing.** If something cannot be saved, no page and no block is imported, and media files are as they were
+  before.
+- **A dry run really saves everything in the database and takes it back**, so it also fails if Magento would refuse a page.
+  It takes about as long as the import and uses up some IDs, but writes no media files and leaves the caches alone. It
+  cannot know whether the disk is full or not writable, and what other modules do after pages and blocks are saved for good.
+  Modules that call other systems already while a page or block is saved do so in a dry run as well.
 - **Store views** are recognised by their code. Content for store views the shop does not have is left out with a warning.
 - **A page or block exists already** if there is one with the same identifier in at least one of the same store views. It
   then gets the content and the store views of the archive. If it had more store views before, it disappears from them, and
-  a warning says so. If several match, the import is refused.
+  a warning says so. If more of them exist than the archive contains for these store views, the import is refused.
 - **The custom theme** is recognised by its path, because its ID differs between shops.
 - **Media files** are those the content refers to with `{{media url=…}}`. Only images, videos, audio, PDF, office documents,
-  text and ZIP files are exported and imported, never scripts. Another module can allow more types in its `di.xml`, see
-  `MediaPath` in [etc/di.xml](etc/di.xml).
+  text and ZIP files are exported and imported, never scripts, and nothing from private directories like `customer` and
+  `downloadable`. The rest is left out with a warning. Another module can add types and private directories in its `di.xml`,
+  see `MediaPath` in [etc/di.xml](etc/di.xml).
 - An archive may contain up to 64 MiB of content and 2 GiB of media files, also adjustable in `di.xml` (`ArchiveReader`).
 
 ### Limits
@@ -78,7 +83,7 @@ Whoever creates an archive decides what your visitors see: content may contain s
 which can also run code of the shop. Import only archives you trust, and use `--dry-run` first. What an archive can never do
 is write outside `pub/media` or put a script there.
 
-An archive also contains pages and blocks that are not published.
+An archive also contains pages and blocks that are not published. Only the owner and the group can read it.
 
 ## Upgrade
 
@@ -91,7 +96,9 @@ different:
 - An import with an error changes no page and no block. Before, everything up to the error was imported.
 - Content without a store view in this shop is left out. Before, it was imported again and again without any store view.
 - Two blocks for one store view each are no longer merged into one that is meant for both; the import is refused.
-- Media files are only imported for pages and blocks that are imported themselves, and only of the types above.
+- Archives can only be read by the owner and the group of the file.
+- Media files are only imported for pages and blocks that are imported themselves, only of the types above, and
+  not into private directories.
 - The messages of the commands are different, except for "A total of … item(s) have been imported/updated."
 - All PHP classes are new. `Api\ContentInterface` is gone. In your own code use:
 
