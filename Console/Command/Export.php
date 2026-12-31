@@ -42,7 +42,10 @@ class Export extends Command
         try {
             $result = $this->exporter->export($this->type);
         } catch (Exception $exception) {
-            $errorOutput->writeln('<error>' . OutputFormatter::escape($exception->getMessage()) . '</error>');
+            $errorOutput->writeln(
+                '<error>' . OutputFormatter::escape($exception->getMessage()) . '</error>',
+                OutputInterface::VERBOSITY_QUIET,
+            );
 
             return self::FAILURE;
         }

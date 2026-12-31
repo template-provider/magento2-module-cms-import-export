@@ -51,6 +51,20 @@ final class ArchiveTest extends TestCase
         $archive->hasMedia('wysiwyg/test.php');
     }
 
+    public function test_nobody_else_can_read_an_archive(): void
+    {
+        $umask = umask(0);
+
+        try {
+            (new ArchiveWriter())->write($this->path, '{}', []);
+            self::assertSame(0, umask());
+        } finally {
+            umask($umask);
+        }
+
+        self::assertSame(0o660, fileperms($this->path) & 0o777);
+    }
+
     public function test_never_overwrites_an_archive(): void
     {
         $this->create(['cms.json' => '{}']);

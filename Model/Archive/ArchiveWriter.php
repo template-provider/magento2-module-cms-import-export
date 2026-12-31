@@ -29,8 +29,19 @@ class ArchiveWriter
             $complete = $complete && $zip->addFile($file, self::MEDIA_DIRECTORY . $reference);
         }
 
-        // only now the files are read and the archive is written
-        if (!$complete || !$zip->close()) {
+        // the archive contains content that is not published yet
+        // phpcs:ignore Magento2.Functions.DiscouragedFunction.Discouraged
+        $umask = umask(0o117);
+
+        try {
+            // only now the files are read and the archive is written
+            $complete = $complete && $zip->close();
+        } finally {
+            // phpcs:ignore Magento2.Functions.DiscouragedFunction.Discouraged
+            umask($umask);
+        }
+
+        if (!$complete) {
             throw new ImportExportException(\sprintf('%s cannot be written.', $path));
         }
     }

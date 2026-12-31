@@ -54,7 +54,10 @@ class ArchiveFormat
         try {
             $data = json_decode($json, true, flags: JSON_THROW_ON_ERROR);
         } catch (JsonException $exception) {
-            throw new ImportExportException('cms.json is not valid JSON: ' . $exception->getMessage(), 0, $exception);
+            throw new ImportExportException(
+                'cms.json is not valid JSON: ' . $exception->getMessage(),
+                previous: $exception,
+            );
         }
 
         if (!\is_array($data) || (!isset($data['pages']) && !isset($data['blocks']))) {
