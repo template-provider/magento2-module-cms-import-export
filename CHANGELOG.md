@@ -2,6 +2,13 @@
 
 This project follows [Semantic Versioning](https://semver.org/).
 
+## 3.0.1 - 2026-12-31
+
+### Fixed
+
+- An export that may not read a media file names it.
+- Titles, texts and other values that are too long for the database were cut off. They are refused now.
+
 ## 3.0.0 - 2026-12-31
 
 Read the [notes on the upgrade](README.md#upgrade). Archives of earlier versions can still be imported.
