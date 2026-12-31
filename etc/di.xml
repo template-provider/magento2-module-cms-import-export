@@ -1,13 +1,85 @@
-<?xml version="1.0" ?>
+<?xml version="1.0"?>
 <config xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="urn:magento:framework:ObjectManager/etc/config.xsd">
-	<type name="Magento\Framework\Console\CommandList">
-		<arguments>
-			<argument name="commands" xsi:type="array">
-				<item name="SyncImport" xsi:type="object">TemplateProvider\CmsImportExport\Console\Command\Import</item>
-				<item name="ExportStaticBlock" xsi:type="object">TemplateProvider\CmsImportExport\Console\Command\ExportStaticBlock</item>
-				<item name="ExportCmsPage" xsi:type="object">TemplateProvider\CmsImportExport\Console\Command\ExportCmsPage</item>
-			</argument>
-		</arguments>
-	</type>
-	<preference for="TemplateProvider\CmsImportExport\Api\ContentInterface" type="TemplateProvider\CmsImportExport\Model\Content" />
+    <type name="Magento\Framework\Console\CommandList">
+        <arguments>
+            <argument name="commands" xsi:type="array">
+                <item name="templateProviderImportCmsData" xsi:type="object">TemplateProvider\CmsImportExport\Console\Command\Import</item>
+                <item name="templateProviderExportCmsBlocks" xsi:type="object">TemplateProvider\CmsImportExport\Console\Command\ExportBlocks</item>
+                <item name="templateProviderExportCmsPages" xsi:type="object">TemplateProvider\CmsImportExport\Console\Command\ExportPages</item>
+            </argument>
+        </arguments>
+    </type>
+
+    <!-- Magento creates all commands whenever bin/magento runs, also without a database. Proxies keep that harmless. -->
+    <type name="TemplateProvider\CmsImportExport\Console\Command\Import">
+        <arguments>
+            <argument name="importer" xsi:type="object">TemplateProvider\CmsImportExport\Model\Importer\Proxy</argument>
+        </arguments>
+    </type>
+    <type name="TemplateProvider\CmsImportExport\Console\Command\Export">
+        <arguments>
+            <argument name="exporter" xsi:type="object">TemplateProvider\CmsImportExport\Model\Exporter\Proxy</argument>
+        </arguments>
+    </type>
+    <virtualType name="TemplateProvider\CmsImportExport\Console\Command\ExportBlocks" type="TemplateProvider\CmsImportExport\Console\Command\Export">
+        <arguments>
+            <argument name="name" xsi:type="string">template-provider:export:cms-blocks</argument>
+            <argument name="description" xsi:type="string">Export CMS Blocks</argument>
+            <argument name="type" xsi:type="string">blocks</argument>
+        </arguments>
+    </virtualType>
+    <virtualType name="TemplateProvider\CmsImportExport\Console\Command\ExportPages" type="TemplateProvider\CmsImportExport\Console\Command\Export">
+        <arguments>
+            <argument name="name" xsi:type="string">template-provider:export:cms-pages</argument>
+            <argument name="description" xsi:type="string">Export CMS Pages</argument>
+            <argument name="type" xsi:type="string">pages</argument>
+        </arguments>
+    </virtualType>
+
+    <!-- An archive must not fill memory or disk: 64 MiB of content, 2 GiB of media files when unpacked. -->
+    <type name="TemplateProvider\CmsImportExport\Model\Archive\ArchiveReader">
+        <arguments>
+            <argument name="maxContentBytes" xsi:type="number">67108864</argument>
+            <argument name="maxMediaBytes" xsi:type="number">2147483648</argument>
+        </arguments>
+    </type>
+
+    <!-- Files of other types are neither exported nor imported. Another module can add its own. -->
+    <type name="TemplateProvider\CmsImportExport\Model\MediaPath">
+        <arguments>
+            <argument name="allowedExtensions" xsi:type="array">
+                <item name="jpg" xsi:type="string">jpg</item>
+                <item name="jpeg" xsi:type="string">jpeg</item>
+                <item name="png" xsi:type="string">png</item>
+                <item name="gif" xsi:type="string">gif</item>
+                <item name="webp" xsi:type="string">webp</item>
+                <item name="avif" xsi:type="string">avif</item>
+                <item name="svg" xsi:type="string">svg</item>
+                <item name="ico" xsi:type="string">ico</item>
+                <item name="bmp" xsi:type="string">bmp</item>
+                <item name="mp4" xsi:type="string">mp4</item>
+                <item name="m4v" xsi:type="string">m4v</item>
+                <item name="webm" xsi:type="string">webm</item>
+                <item name="ogv" xsi:type="string">ogv</item>
+                <item name="mov" xsi:type="string">mov</item>
+                <item name="avi" xsi:type="string">avi</item>
+                <item name="mp3" xsi:type="string">mp3</item>
+                <item name="m4a" xsi:type="string">m4a</item>
+                <item name="ogg" xsi:type="string">ogg</item>
+                <item name="wav" xsi:type="string">wav</item>
+                <item name="pdf" xsi:type="string">pdf</item>
+                <item name="txt" xsi:type="string">txt</item>
+                <item name="csv" xsi:type="string">csv</item>
+                <item name="doc" xsi:type="string">doc</item>
+                <item name="docx" xsi:type="string">docx</item>
+                <item name="xls" xsi:type="string">xls</item>
+                <item name="xlsx" xsi:type="string">xlsx</item>
+                <item name="ppt" xsi:type="string">ppt</item>
+                <item name="pptx" xsi:type="string">pptx</item>
+                <item name="odt" xsi:type="string">odt</item>
+                <item name="ods" xsi:type="string">ods</item>
+                <item name="zip" xsi:type="string">zip</item>
+            </argument>
+        </arguments>
+    </type>
 </config>

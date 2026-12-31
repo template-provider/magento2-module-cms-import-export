@@ -1,8 +1,10 @@
 <?php
 
 declare(strict_types = 1);
-\Magento\Framework\Component\ComponentRegistrar::register(
-    \Magento\Framework\Component\ComponentRegistrar::MODULE,
+use Magento\Framework\Component\ComponentRegistrar;
+
+ComponentRegistrar::register(
+    ComponentRegistrar::MODULE,
     'TemplateProvider_CmsImportExport',
     __DIR__
 );
