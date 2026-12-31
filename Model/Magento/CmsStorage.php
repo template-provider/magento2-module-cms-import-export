@@ -31,6 +31,21 @@ use Throwable;
  */
 class CmsStorage
 {
+    /** The columns that can be too short for a value. Blocks only have some of them. */
+    private const array TEXTS = [
+        'identifier',
+        'title',
+        'page_layout',
+        'meta_title',
+        'meta_keywords',
+        'meta_description',
+        'content_heading',
+        'content',
+        'layout_update_xml',
+        'custom_root_template',
+        'custom_layout_update_xml',
+    ];
+
     public function __construct(
         private readonly PageFactory $pageFactory,
         private readonly PageResource $pageResource,
@@ -214,19 +229,9 @@ class CmsStorage
     private function saveEntry(PlannedEntry $planned, array $arguments, bool $onlyGiveAway): Block|Page
     {
         $storeIds = $planned->storeIds;
-        $model = match ($planned->entry->type) {
-            EntryType::Page => $this->pageFactory->create($arguments),
-            EntryType::Block => $this->blockFactory->create($arguments),
-        };
-        $resource = match ($planned->entry->type) {
-            EntryType::Page => $this->pageResource,
-            EntryType::Block => $this->blockResource,
-        };
 
         try {
-            if (null !== $planned->id) {
-                $resource->load($model, $planned->id);
-            }
+            $model = $this->load($planned->entry->type, $planned->id, $arguments);
 
             if ($onlyGiveAway) {
                 $storeIds = array_values(array_intersect($this->storeIds($model), $storeIds));
@@ -236,7 +241,11 @@ class CmsStorage
 
             // Magento saves "stores", but checks "store_id" for conflicts
             $model->addData(['stores' => $storeIds, 'store_id' => $storeIds]);
-            $resource->save($model);
+            $this->resource($planned->entry->type)->save($model);
+
+            if (!$onlyGiveAway) {
+                $this->checkSaved($model, $this->load($planned->entry->type, (int) $model->getId(), $arguments));
+            }
         } catch (Throwable $exception) {
             throw new ImportExportException(
                 \sprintf('%s cannot be saved: %s', $planned->entry->name(), $exception->getMessage()),
@@ -246,5 +255,47 @@ class CmsStorage
         }
 
         return $model;
+    }
+
+    /**
+     * @param array<string, Context> $arguments
+     */
+    private function load(EntryType $type, ?int $id, array $arguments): Block|Page
+    {
+        $model = match ($type) {
+            EntryType::Page => $this->pageFactory->create($arguments),
+            EntryType::Block => $this->blockFactory->create($arguments),
+        };
+
+        if (null !== $id) {
+            $this->resource($type)->load($model, $id);
+        }
+
+        return $model;
+    }
+
+    private function resource(EntryType $type): BlockResource|PageResource
+    {
+        return match ($type) {
+            EntryType::Page => $this->pageResource,
+            EntryType::Block => $this->blockResource,
+        };
+    }
+
+    /**
+     * Magento does not notice when the database shortens a text that is too long, or replaces characters it does not
+     * know.
+     *
+     * @throws ImportExportException
+     */
+    private function checkSaved(Block|Page $model, Block|Page $saved): void
+    {
+        foreach (self::TEXTS as $field) {
+            $value = $model->getData($field);
+
+            if ((\is_scalar($value) ? (string) $value : '') !== ($saved->getData($field) ?? '')) {
+                throw new ImportExportException(\sprintf('the database of this shop cannot store its %s.', $field));
+            }
+        }
     }
 }

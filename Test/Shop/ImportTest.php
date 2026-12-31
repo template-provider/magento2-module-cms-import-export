@@ -6,6 +6,7 @@ namespace TemplateProvider\CmsImportExport\Test\Shop;
 
 use PHPUnit\Framework\Attributes\CoversNothing;
 use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\TestWith;
 
 /**
  * @internal
@@ -213,6 +214,41 @@ final class ImportTest extends ShopTestCase
         self::assertSame([], $this->target->dump()['pages']);
         self::assertSame('0', $this->target->sql('SELECT COUNT(*) FROM url_rewrite WHERE request_path = "good"'));
         self::assertNull($this->target->read('pub/media/wysiwyg/ie/a.png'));
+    }
+
+    /**
+     * The database cuts off what is too long, without a word.
+     */
+    #[TestWith(['pages', 'identifier', 100])]
+    #[TestWith(['pages', 'title', 255])]
+    #[TestWith(['pages', 'page_layout', 255])]
+    #[TestWith(['pages', 'meta_title', 255])]
+    #[TestWith(['pages', 'meta_keywords', 65_535])]
+    #[TestWith(['pages', 'meta_description', 65_535])]
+    #[TestWith(['pages', 'content_heading', 255])]
+    #[TestWith(['pages', 'layout_update_xml', 65_535])]
+    #[TestWith(['pages', 'custom_root_template', 255])]
+    #[TestWith(['pages', 'custom_layout_update_xml', 65_535])]
+    #[TestWith(['blocks', 'identifier', 255])]
+    #[TestWith(['blocks', 'title', 255])]
+    public function test_no_column_is_cut_off(string $type, string $column, int $length): void
+    {
+        $value = str_repeat('x', $length);
+        $entry = $this->block('fits', ['de'], 'x', [$column => $value]);
+        $this->target->createArchive('fits.zip', 'pages' === $type ? [$entry] : [], 'blocks' === $type ? [$entry] : []);
+        $fits = $this->target->import('fits.zip');
+        self::assertSame(0, $fits->exitCode, $fits->all());
+        $table = 'pages' === $type ? 'cms_page' : 'cms_block';
+        self::assertSame($value, $this->target->sql('SELECT ' . $column . ' FROM ' . $table));
+        $before = $this->target->dump();
+
+        $entry = $this->block('other', ['de'], 'x', [$column => str_repeat('y', $length + 1)]);
+        $this->target->createArchive('a.zip', 'pages' === $type ? [$entry] : [], 'blocks' === $type ? [$entry] : []);
+        $outcome = $this->target->import('a.zip');
+
+        self::assertSame(1, $outcome->exitCode);
+        self::assertStringContainsString('cannot store its ' . $column, $outcome->errorOutput);
+        self::assertSame($before, $this->target->dump());
     }
 
     public function test_imports_nothing_if_a_media_file_cannot_be_written(): void
