@@ -62,6 +62,42 @@ final class ExportTest extends ShopTestCase
         self::assertStringContainsString('"no-store" () is left out', $outcome->errorOutput);
     }
 
+    public function test_private_files_of_customers_do_not_get_into_the_archive(): void
+    {
+        $this->source->write('pub/media/customer/ie/passport.jpg', 'private');
+        $this->source->fill(['blocks' => [[
+            'identifier' => 'curious', 'stores' => ['de'], 'title' => 'B', 'content' => '{{media url="customer/ie/passport.jpg"}}',
+        ]]]);
+        $outcome = $this->source->export('blocks');
+
+        self::assertSame(0, $outcome->exitCode);
+        self::assertStringContainsString('customer/ie/passport.jpg is not a media file that may be exported', $outcome->errorOutput);
+        $zip = new ZipArchive();
+        $zip->open($this->source->archives()[0]);
+        self::assertSame(1, $zip->numFiles);
+    }
+
+    public function test_the_archive_is_private_even_if_the_directory_is_not(): void
+    {
+        $directory = $this->source->path('var/cms-import-export/export');
+
+        if (!is_dir($directory)) {
+            mkdir($directory, recursive: true);
+        }
+
+        $this->source->fill(['blocks' => [['identifier' => 'links', 'stores' => ['de'], 'title' => 'B', 'content' => 'x']]]);
+        $mode = (int) fileperms($directory);
+        chmod($directory, 0o777);
+
+        try {
+            self::assertSame(0, $this->source->export('blocks')->exitCode);
+        } finally {
+            chmod($directory, $mode & 0o777);
+        }
+
+        self::assertSame(0, fileperms($this->source->archives()[0]) & 0o117);
+    }
+
     public function test_other_users_of_the_server_cannot_read_the_archive(): void
     {
         if (is_dir($this->source->path('var/cms-import-export/export'))) {

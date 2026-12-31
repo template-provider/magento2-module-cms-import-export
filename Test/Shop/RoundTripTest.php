@@ -58,7 +58,14 @@ final class RoundTripTest extends ShopTestCase
         self::assertStringContainsString('Imported block', $first);
         self::assertSame('an image', $this->request('media/wysiwyg/ie/beach.png'));
 
+        // a dry run saves everything and takes it back; the pages in the cache are still right
+        self::assertStringContainsString('X-Magento-Cache-Debug: HIT', $this->headers('news'));
+        $this->import('2.zip', '--dry-run');
+        self::assertStringContainsString('X-Magento-Cache-Debug: HIT', $this->headers('news'));
+        self::assertStringContainsString('First', $this->request('news'));
+
         $this->import('2.zip');
+        self::assertStringContainsString('X-Magento-Cache-Debug: MISS', $this->headers('news'));
         self::assertStringContainsString('Second', $this->request('news'));
     }
 
@@ -121,9 +128,22 @@ final class RoundTripTest extends ShopTestCase
         yield 'blocks' => ['blocks', ['wysiwyg/ie/teaser.jpg']];
     }
 
+    /**
+     * @phpstan-impure
+     */
     private function request(string $path): string
     {
         return (string) file_get_contents('http://localhost:8080/' . $path);
+    }
+
+    /**
+     * @phpstan-impure
+     */
+    private function headers(string $path): string
+    {
+        $headers = get_headers('http://localhost:8080/' . $path);
+
+        return false === $headers ? '' : implode("\n", array_filter($headers, is_string(...)));
     }
 
     private function themeId(Shop $shop): int

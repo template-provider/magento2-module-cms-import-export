@@ -19,6 +19,8 @@ final class MediaPathTest extends TestCase
     #[TestWith(['/wysiwyg//beach.png', 'wysiwyg/beach.png'])]
     #[TestWith(['wysiwyg/Größe 日本.v2.JPG', 'wysiwyg/Größe 日本.v2.JPG'])]
     #[TestWith(['a.b/c..d.png', 'a.b/c..d.png'])]
+    #[TestWith(['wysiwyg/customer/a.png', 'wysiwyg/customer/a.png'])]
+    #[TestWith(['customers/a.png', 'customers/a.png'])]
     public function test_media_files_are_allowed(string $reference, string $path): void
     {
         self::assertSame($path, $this->mediaPath()->resolve($reference));
@@ -37,6 +39,8 @@ final class MediaPathTest extends TestCase
     #[TestWith(['wysiwyg/.hidden.png'])]
     #[TestWith(['.git/beach.png'])]
     #[TestWith(['png'])]
+    #[TestWith(['customer/beach.png'])]
+    #[TestWith(['/Customer/a/beach.png'])]
     #[TestWith(['wysiwyg/beach'])]
     #[TestWith(['wysiwyg/beach.'])]
     #[TestWith(['wysiwyg/beach.png '])]
@@ -52,11 +56,11 @@ final class MediaPathTest extends TestCase
 
     public function test_executable_files_stay_refused_even_if_the_configuration_allows_them(): void
     {
-        self::assertNull((new MediaPath(['php' => 'php']))->resolve('x.php'));
+        self::assertNull((new MediaPath(['php' => 'php'], []))->resolve('x.php'));
     }
 
     private function mediaPath(): MediaPath
     {
-        return new MediaPath(['png' => 'png', 'jpg' => 'jpg']);
+        return new MediaPath(['png' => 'png', 'jpg' => 'jpg'], ['customer' => 'customer']);
     }
 }

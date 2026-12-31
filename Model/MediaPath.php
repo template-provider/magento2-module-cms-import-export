@@ -15,9 +15,12 @@ class MediaPath
 
     /**
      * @param array<string, string> $allowedExtensions in lower case, extensible in di.xml
+     * @param array<string, string> $privateDirectories directly below pub/media, in lower case, extensible in di.xml
      */
-    public function __construct(private readonly array $allowedExtensions)
-    {
+    public function __construct(
+        private readonly array $allowedExtensions,
+        private readonly array $privateDirectories,
+    ) {
     }
 
     /**
@@ -42,7 +45,11 @@ class MediaPath
             }
         }
 
-        if ([] === $segments || !$this->isAllowed($segments[\count($segments) - 1])) {
+        if ([] === $segments
+            // some file systems do not distinguish between upper and lower case
+            || \in_array(strtolower($segments[0]), $this->privateDirectories, true)
+            || !$this->isAllowed($segments[\count($segments) - 1])
+        ) {
             return null;
         }
 

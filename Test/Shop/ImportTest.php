@@ -74,6 +74,92 @@ final class ImportTest extends ShopTestCase
         self::assertNull($this->target->read('pub/media/wysiwyg/ie/a.png'));
     }
 
+    /**
+     * @param array<string, mixed> $fields
+     */
+    #[DataProvider('refusedPages')]
+    public function test_a_dry_run_fails_like_the_import(array $fields, string $message): void
+    {
+        $this->target->sql('DELETE FROM url_rewrite WHERE request_path = "taken"');
+        $this->target->sql('INSERT INTO url_rewrite (entity_type, entity_id, request_path, target_path, store_id) SELECT "custom", 0, "taken", "contact", store_id FROM store WHERE code = "de"');
+        $before = $this->target->dump();
+        $this->target->createArchive('a.zip', [[
+            'cms' => $fields + ['identifier' => 'good', 'title' => 'P', 'content' => 'x', 'is_active' => true], 'stores' => ['de'],
+        ]], []);
+        $dryRun = $this->target->import('a.zip', '--dry-run');
+        $import = $this->target->import('a.zip');
+
+        self::assertSame(1, $import->exitCode);
+        self::assertStringContainsString($message, $import->errorOutput);
+        self::assertSame([1, $import->errorOutput, ''], [$dryRun->exitCode, $dryRun->errorOutput, $dryRun->output]);
+        self::assertSame($before, $this->target->dump());
+    }
+
+    /**
+     * @return iterable<string, array{array<string, mixed>, string}>
+     */
+    public static function refusedPages(): iterable
+    {
+        yield 'identifier' => [['identifier' => 'Not Allowed!'], 'Page "Not Allowed!" (de) cannot be saved'];
+
+        yield 'URL is taken' => [['identifier' => 'taken'], 'Page "taken" (de) cannot be saved'];
+    }
+
+    /**
+     * @param list<array{string, list<string>}> $entries
+     */
+    #[DataProvider('regroupedBlocks')]
+    public function test_store_views_can_be_grouped_differently(array $entries): void
+    {
+        $blocks = array_map(fn (array $entry): array => $this->block('links', $entry[1], $entry[0]), $entries);
+
+        foreach ([$blocks, array_reverse($blocks)] as $number => $archive) {
+            $this->target->fill(['blocks' => [
+                ['identifier' => 'links', 'stores' => ['de', 'fr'], 'title' => 'old', 'content' => 'old'],
+                ['identifier' => 'links', 'stores' => ['default', 'extra'], 'title' => 'old', 'content' => 'old'],
+            ]]);
+            $this->target->createArchive($number . '.zip', [], $archive);
+            $this->import($number . '.zip');
+            $actual = $this->blocksOfTarget();
+            sort($actual);
+            self::assertSame(array_map(static fn (array $entry): array => ['links', $entry[0], $entry[1]], $entries), $actual);
+        }
+    }
+
+    /**
+     * @return iterable<string, array{list<array{string, list<string>}>}>
+     */
+    public static function regroupedBlocks(): iterable
+    {
+        yield 'one moves' => [[['a', ['de']], ['b', ['default', 'extra', 'fr']]]];
+
+        yield 'one from each' => [[['a', ['de', 'default']], ['b', ['extra', 'fr']]]];
+
+        yield 'one for each' => [[['a', ['de']], ['b', ['default']], ['c', ['extra']], ['d', ['fr']]]];
+    }
+
+    public function test_private_directories_stay_untouched(): void
+    {
+        $this->target->createArchive('a.zip', [], [$this->block('links', ['de'], '{{media url="Customer/../customer/ie/a.png"}}{{media url="customer/ie/a.png"}}')], [
+            'media/customer/ie/a.png' => 'a',
+        ]);
+        $outcome = $this->import('a.zip');
+
+        self::assertSame(2, substr_count($outcome->errorOutput, 'is not a media file that may be imported'));
+        self::assertNull($this->target->read('pub/media/customer/ie/a.png'));
+    }
+
+    public function test_quiet_does_not_hide_errors(): void
+    {
+        $failed = $this->target->import('missing.zip', '--quiet');
+        $wrong = $this->target->import('missing.zip', '--quiet', '--cms-mode=x');
+
+        self::assertSame([1, 2], [$failed->exitCode, $wrong->exitCode]);
+        self::assertStringContainsString('missing.zip is not a readable ZIP archive', $failed->errorOutput);
+        self::assertStringContainsString('No page and no block has been imported.', $failed->errorOutput);
+        self::assertStringContainsString('--cms-mode must be update or skip', $wrong->errorOutput);
+    }
+
     public function test_content_for_unknown_store_views_is_left_out_and_reported(): void
     {
         $this->target->createArchive('a.zip', [], [$this->block('one', ['nowhere']), $this->block('two', ['nowhere', 'de'])]);
@@ -92,7 +178,7 @@ final class ImportTest extends ShopTestCase
         $this->target->createArchive('a.zip', [], [$this->block('links', ['de'], 'german'), $this->block('links', ['fr'], 'french')]);
         $outcome = $this->import('a.zip');
 
-        self::assertSame([['links', 'german', ['de']], ['links', 'french', ['fr']]], $this->blocksOfTarget());
+        self::assertEqualsCanonicalizing([['links', 'german', ['de']], ['links', 'french', ['fr']]], $this->blocksOfTarget());
         self::assertStringContainsString('disappears from store views it has here but not in the archive: default.', $outcome->errorOutput);
     }
 
@@ -132,8 +218,11 @@ final class ImportTest extends ShopTestCase
     public function test_imports_nothing_if_a_media_file_cannot_be_written(): void
     {
         $this->target->write('pub/media/wysiwyg/ie/locked/x.txt', '');
+        $this->target->write('pub/media/wysiwyg/ie/old.png', 'old');
         chmod($this->target->path('pub/media/wysiwyg/ie/locked'), 0o500);
-        $this->target->createArchive('a.zip', [], [$this->block('links', ['de'], '{{media url="wysiwyg/ie/locked/a.png"}}')], [
+        $this->target->createArchive('a.zip', [], [$this->block('links', ['de'], '{{media url="wysiwyg/ie/old.png"}}{{media url="wysiwyg/ie/new.png"}}{{media url="wysiwyg/ie/locked/a.png"}}')], [
+            'media/wysiwyg/ie/old.png' => 'replaced',
+            'media/wysiwyg/ie/new.png' => 'new',
             'media/wysiwyg/ie/locked/a.png' => 'a',
         ]);
 
@@ -146,6 +235,10 @@ final class ImportTest extends ShopTestCase
         self::assertSame(1, $outcome->exitCode);
         self::assertStringContainsString('No page and no block has been imported.', $outcome->errorOutput);
         self::assertSame([], $this->target->dump()['blocks']);
+        // all files are as they were before
+        self::assertSame('old', $this->target->read('pub/media/wysiwyg/ie/old.png'));
+        self::assertNull($this->target->read('pub/media/wysiwyg/ie/new.png'));
+        self::assertSame([], glob($this->target->path('pub/media/wysiwyg/ie/.*.tmp')));
     }
 
     public function test_a_malicious_archive_writes_only_media_files(): void

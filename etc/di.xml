@@ -93,6 +93,17 @@
                 <item name="ods" xsi:type="string">ods</item>
                 <item name="zip" xsi:type="string">zip</item>
             </argument>
+            <!-- Uploads of customers, files that are for sale, and working directories. Magento does not let anybody
+                 download from most of them. Its own list "allowed_resources" contains some and is no help. -->
+            <argument name="privateDirectories" xsi:type="array">
+                <item name="analytics" xsi:type="string">analytics</item>
+                <item name="custom_options" xsi:type="string">custom_options</item>
+                <item name="customer" xsi:type="string">customer</item>
+                <item name="customer_address" xsi:type="string">customer_address</item>
+                <item name="downloadable" xsi:type="string">downloadable</item>
+                <item name="import" xsi:type="string">import</item>
+                <item name="tmp" xsi:type="string">tmp</item>
+            </argument>
         </arguments>
     </type>
 </config>
