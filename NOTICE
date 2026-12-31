@@ -1,0 +1,9 @@
+CMS Import Export for Magento 2
+
+Copyright (c) 2021-2026 Template Provider 24 UG (haftungsbeschränkt)
+
+This module is based on MSP_CmsImportExport (https://github.com/magespecialist/m2-MSP_CmsImportExport)
+Copyright (c) 2018-present Skeeller srl - MageSpecialist.
+
+Both are licensed under the Open Software License 3.0 (LICENSE.txt) and the Academic Free License 3.0 (LICENSE_AFL.txt).
+Template Provider 24 has modified the original since 2021. The commit history shows the changes.
